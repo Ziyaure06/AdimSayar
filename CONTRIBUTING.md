@@ -11,7 +11,7 @@ AdımSayar'a katkı vermek istediğiniz için teşekkürler. Küçük düzeltmel
    ```bash
    ./gradlew :app:testDebugUnitTest
    ```
-5. `main` dalına PR açın ve ne değiştiğini, neden değiştiğini kısaca yazın. GitHub Actions derlemesi yeşil olmalı.
+5. `main` dalına PR açın ve ne değiştiğini, neden değiştiğini kısaca yazın. Yerel birim testlerinin ve derlemenin geçtiğini doğrulayın.
 
 ## Proje Felsefesi
 
