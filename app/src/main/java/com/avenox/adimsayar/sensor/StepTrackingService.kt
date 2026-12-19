@@ -29,6 +29,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -102,14 +103,16 @@ class StepTrackingService : LifecycleService() {
         }
 
         trackingJob = lifecycleScope.launch {
-            if (!container.preferencesRepository.getSnapshot().trackingEnabled) {
+            val preferences = container.preferencesRepository.getSnapshot()
+            if (!preferences.trackingEnabled) {
                 stopSelf()
                 return@launch
             }
             todayDate.value = repository.ensureTodayRow().date
+            container.stepSensorManager.updateSensitivity(preferences.sensitivity)
             val activeSensor = container.stepSensorManager.start(
                 onStepCounterTotal = { sensorReadings.trySend(SensorReading.Total(it)) },
-                onStepsDetected = { sensorReadings.trySend(SensorReading.Detected) }
+                onStepsDetected = { sensorReadings.trySend(SensorReading.Detected(it)) }
             )
             if (activeSensor == ActiveSensorType.NONE) {
                 stopSelf()
@@ -118,11 +121,17 @@ class StepTrackingService : LifecycleService() {
             registerDateReceiver()
             isRunning = true
             launch { observeNotification() }
+            launch {
+                container.preferencesRepository.preferencesFlow
+                    .map { it.sensitivity }
+                    .distinctUntilChanged()
+                    .collect { container.stepSensorManager.updateSensitivity(it) }
+            }
             for (reading in sensorReadings) {
                 try {
                     when (reading) {
                         is SensorReading.Total -> repository.recordSensorTotal(reading.value)
-                        SensorReading.Detected -> repository.recordDetectedSteps(1)
+                        is SensorReading.Detected -> repository.recordDetectedSteps(reading.count)
                     }
                     todayDate.value = LocalDate.now().toString()
                 } catch (error: Exception) {
@@ -219,7 +228,7 @@ class StepTrackingService : LifecycleService() {
 
     private sealed interface SensorReading {
         data class Total(val value: Long) : SensorReading
-        data object Detected : SensorReading
+        data class Detected(val count: Int) : SensorReading
     }
 
     companion object {

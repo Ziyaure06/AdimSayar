@@ -5,14 +5,25 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
-import kotlin.math.abs
-import kotlin.math.sqrt
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Process
+import com.avenox.adimsayar.data.prefs.StepSensitivity
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 enum class ActiveSensorType { STEP_COUNTER, STEP_DETECTOR, ACCELEROMETER_FALLBACK, NONE }
 
 class StepSensorManager(context: Context) {
     private val sensorManager = context.applicationContext.getSystemService(SensorManager::class.java)
+    @Volatile
     private var activeListener: SensorEventListener? = null
+    private var accelerometerThread: HandlerThread? = null
+    private var activeAccelerometer: AccelerometerStepDetector? = null
+    private var currentSensitivity = StepSensitivity.MEDIUM
+    private val _activeSensorType = MutableStateFlow(ActiveSensorType.NONE)
+    val activeSensorType: StateFlow<ActiveSensorType> = _activeSensorType.asStateFlow()
 
     fun availableSensorType(): ActiveSensorType =
         sensorTypes.firstOrNull { (_, type) -> sensorManager?.getDefaultSensor(type) != null }?.first
@@ -23,13 +34,17 @@ class StepSensorManager(context: Context) {
         val manager = sensorManager ?: return ActiveSensorType.NONE
         for ((activeType, sensorType) in sensorTypes) {
             val sensor = manager.getDefaultSensor(sensorType) ?: continue
+            val accelerometer = if (activeType == ActiveSensorType.ACCELEROMETER_FALLBACK) {
+                AccelerometerStepDetector(currentSensitivity)
+            } else {
+                null
+            }
+            val cadence = if (activeType == ActiveSensorType.STEP_DETECTOR) {
+                CadenceStepGate(requiredConsecutiveSteps = 4)
+            } else {
+                null
+            }
             val candidate = object : SensorEventListener {
-                private val detector = if (activeType == ActiveSensorType.ACCELEROMETER_FALLBACK) {
-                    AccelerometerStepDetector()
-                } else {
-                    null
-                }
-
                 override fun onSensorChanged(event: SensorEvent) {
                     if (activeListener !== this) return
                     when (activeType) {
@@ -38,10 +53,15 @@ class StepSensorManager(context: Context) {
                             if (total.isFinite() && total >= 0f) onStepCounterTotal(total.toLong())
                         }
                         ActiveSensorType.STEP_DETECTOR -> {
-                            if (event.values[0] > 0f) onStepsDetected(1)
+                            if (event.values[0] > 0f) {
+                                val steps = requireNotNull(cadence).onCandidateStep(event.timestamp)
+                                if (steps > 0) onStepsDetected(steps)
+                            }
                         }
                         ActiveSensorType.ACCELEROMETER_FALLBACK -> {
-                            if (detector?.isStep(event.values, event.timestamp) == true) onStepsDetected(1)
+                            val (ax, ay, az) = event.values
+                            val steps = requireNotNull(accelerometer).processSample(ax, ay, az, event.timestamp)
+                            if (steps > 0) onStepsDetected(steps)
                         }
                         ActiveSensorType.NONE -> Unit
                     }
@@ -49,18 +69,30 @@ class StepSensorManager(context: Context) {
 
                 override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
             }
-            val latencyUs = when (activeType) {
-                ActiveSensorType.STEP_COUNTER -> 5_000_000
-                ActiveSensorType.STEP_DETECTOR -> 2_000_000
-                else -> 0
+            val thread = accelerometer?.let {
+                HandlerThread("AdimSayarAccel", Process.THREAD_PRIORITY_BACKGROUND).apply { start() }
             }
-            val registered = try {
-                manager.registerListener(candidate, sensor, SensorManager.SENSOR_DELAY_NORMAL, latencyUs)
+            activeListener = candidate
+            var registered = false
+            try {
+                registered = if (thread != null) {
+                    val handler = Handler(thread.looper)
+                    manager.registerListener(candidate, sensor, SensorManager.SENSOR_DELAY_GAME, handler)
+                } else {
+                    manager.registerListener(candidate, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+                }
             } catch (_: SecurityException) {
-                false
+                // Try the next available sensor.
+            } finally {
+                if (!registered) {
+                    activeListener = null
+                    thread?.quitSafely()
+                }
             }
             if (registered) {
-                activeListener = candidate
+                accelerometerThread = thread
+                activeAccelerometer = accelerometer
+                _activeSensorType.value = activeType
                 return activeType
             }
         }
@@ -68,45 +100,22 @@ class StepSensorManager(context: Context) {
     }
 
     fun stop() {
-        activeListener?.let { sensorManager?.unregisterListener(it) }
+        val listener = activeListener
         activeListener = null
+        listener?.let { sensorManager?.unregisterListener(it) }
+        accelerometerThread?.quitSafely()
+        accelerometerThread = null
+        activeAccelerometer = null
+        _activeSensorType.value = ActiveSensorType.NONE
+    }
+
+    fun updateSensitivity(sensitivity: StepSensitivity) {
+        currentSensitivity = sensitivity
+        activeAccelerometer?.setSensitivity(sensitivity)
     }
 
     fun flush() {
         activeListener?.let { sensorManager?.flush(it) }
-    }
-
-    private class AccelerometerStepDetector {
-        private var gravity = 0f
-        private var noise = 0f
-        private var previous = 0f
-        private var previousTimestamp = 0L
-        private var wasRising = false
-        private var lastStepTimestamp = 0L
-
-        fun isStep(values: FloatArray, timestamp: Long): Boolean {
-            val (x, y, z) = values
-            val magnitude = sqrt(x * x + y * y + z * z)
-            val threshold = gravity + maxOf(1.4f, noise * 1.5f)
-            val lastStep = lastStepTimestamp
-            val step = previousTimestamp != 0L && wasRising &&
-                previous > magnitude && previous >= threshold &&
-                (lastStep == 0L || previousTimestamp - lastStep >= 300_000_000L)
-
-            if (step) lastStepTimestamp = previousTimestamp
-            if (previousTimestamp == 0L) {
-                gravity = magnitude
-            } else {
-                val elapsedSeconds = (timestamp - previousTimestamp).coerceAtLeast(0L) / 1_000_000_000f
-                val alpha = elapsedSeconds / (0.8f + elapsedSeconds)
-                gravity += alpha * (magnitude - gravity)
-                noise += alpha * (abs(magnitude - gravity) - noise)
-            }
-            wasRising = previousTimestamp != 0L && magnitude > previous
-            previous = magnitude
-            previousTimestamp = timestamp
-            return step
-        }
     }
 
     private companion object {

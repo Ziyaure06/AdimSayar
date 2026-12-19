@@ -1,5 +1,6 @@
 package com.avenox.adimsayar.data
 
+import android.os.SystemClock
 import androidx.room.withTransaction
 import com.avenox.adimsayar.data.db.AdimSayarDatabase
 import com.avenox.adimsayar.data.db.DailyStepsEntity
@@ -34,7 +35,8 @@ class StepRepository(
     private val widgetUpdater: StepWidgetUpdater,
     private val bootCountProvider: () -> Int,
     private val dateProvider: () -> LocalDate = { LocalDate.now() },
-    private val hourProvider: () -> Int = { LocalTime.now().hour }
+    private val hourProvider: () -> Int = { LocalTime.now().hour },
+    private val elapsedRealtimeProvider: () -> Long = { SystemClock.elapsedRealtime() }
 ) {
     private val writes = Mutex()
     private val dailyStepsDao = database.dailyStepsDao()
@@ -61,12 +63,13 @@ class StepRepository(
             return@withLock dailyStepsDao.getByDate(date)?.steps ?: 0
         }
         val bootCount = bootCountProvider()
+        val elapsedMs = elapsedRealtimeProvider()
         database.withTransaction {
             val baseline = sensorCheckpointDao.get() ?: SensorCheckpointEntity()
             val previous = SensorCheckpoint(
-                baseline.lastSensorTotal, baseline.lastSensorDate, baseline.lastBootCount
+                baseline.lastSensorTotal, baseline.lastSensorDate, baseline.lastBootCount, baseline.lastEventElapsedMs
             )
-            val result = StepDeltaCalculator.calculate(sensorTotal, date, previous, bootCount)
+            val result = StepDeltaCalculator.calculate(sensorTotal, date, previous, bootCount, elapsedMs)
             val row = ensureRow(date, prefs.dailyGoal)
             val steps = addSteps(row, hour, result.deltaSteps)
 
@@ -76,7 +79,8 @@ class StepRepository(
                     baseline.copy(
                         lastSensorTotal = checkpoint.lastSensorTotal,
                         lastSensorDate = checkpoint.lastSensorDate,
-                        lastBootCount = checkpoint.lastBootCount
+                        lastBootCount = checkpoint.lastBootCount,
+                        lastEventElapsedMs = checkpoint.lastEventElapsedMs
                     )
                 )
             }

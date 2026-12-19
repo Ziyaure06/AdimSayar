@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [DailyStepsEntity::class, SensorCheckpointEntity::class, HourlyStepsEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AdimSayarDatabase : RoomDatabase() {
@@ -27,6 +27,14 @@ abstract class AdimSayarDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE sensor_checkpoint ADD COLUMN lastEventElapsedMs INTEGER NOT NULL DEFAULT -1"
+                )
+            }
+        }
+
         @Volatile
         private var instance: AdimSayarDatabase? = null
 
@@ -37,7 +45,7 @@ abstract class AdimSayarDatabase : RoomDatabase() {
                     AdimSayarDatabase::class.java,
                     "adim_sayar.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
                     .build()
                     .also { instance = it }

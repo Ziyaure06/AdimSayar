@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.avenox.adimsayar.AdimSayarApp
 import com.avenox.adimsayar.data.prefs.Gender
+import com.avenox.adimsayar.data.prefs.StepSensitivity
 import com.avenox.adimsayar.data.prefs.ThemeMode
 import com.avenox.adimsayar.domain.HistoryRange
 import com.avenox.adimsayar.domain.StepMetricsCalculator
@@ -42,7 +43,7 @@ class MainViewModel(private val app: AdimSayarApp) : ViewModel() {
         StepTrackingService.hasActivityRecognitionPermission(app)
     )
     private val trackingActions = Mutex()
-    private val sensorType = app.container.stepSensorManager.availableSensorType()
+    private val activeSensorType = app.container.stepSensorManager.activeSensorType
 
     val uiState: StateFlow<MainUiState> = todayDate.flatMapLatest { date ->
         combine(
@@ -73,18 +74,20 @@ class MainViewModel(private val app: AdimSayarApp) : ViewModel() {
                 themeMode = prefs.themeMode,
                 trackingEnabled = prefs.trackingEnabled,
                 hasActivityPermission = permission,
-                activeSensorType = sensorType,
+                sensitivity = prefs.sensitivity,
                 shouldCelebrateGoal = goal > 0 && steps >= goal && prefs.lastCelebratedDate != date,
                 isLoaded = true
             )
         }
+    }.combine(activeSensorType) { state, sensorType ->
+        state.copy(activeSensorType = sensorType)
     }.distinctUntilChanged().stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
         MainUiState(
             todayDate = todayDate.value,
             hasActivityPermission = hasActivityPermission.value,
-            activeSensorType = sensorType
+            activeSensorType = activeSensorType.value
         )
     )
 
@@ -152,6 +155,10 @@ class MainViewModel(private val app: AdimSayarApp) : ViewModel() {
 
     fun updateThemeMode(mode: ThemeMode) {
         viewModelScope.launch { repository.updateThemeMode(mode) }
+    }
+
+    fun updateSensitivity(sensitivity: StepSensitivity) {
+        viewModelScope.launch { preferences.updateSensitivity(sensitivity) }
     }
 
     fun updateWeightKg(weightKg: Int) {

@@ -2,6 +2,7 @@ package com.avenox.adimsayar
 
 import android.app.Application
 import android.content.Context
+import android.os.SystemClock
 import android.provider.Settings
 import com.avenox.adimsayar.data.StepRepository
 import com.avenox.adimsayar.data.db.AdimSayarDatabase
@@ -38,7 +39,8 @@ class AppContainer(context: Context) {
             widgetUpdater,
             bootCountProvider = {
                 Settings.Global.getInt(appContext.contentResolver, Settings.Global.BOOT_COUNT, -1)
-            }
+            },
+            elapsedRealtimeProvider = { SystemClock.elapsedRealtime() }
         )
     }
     val stepSensorManager by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {

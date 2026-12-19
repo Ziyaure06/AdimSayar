@@ -8,7 +8,8 @@ data class UserPreferences(
     val gender: Gender = Gender.FEMALE,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val trackingEnabled: Boolean = true,
-    val lastCelebratedDate: String = ""
+    val lastCelebratedDate: String = "",
+    val sensitivity: StepSensitivity = StepSensitivity.MEDIUM
 ) {
     // The legacy widget passes this value to distanceKm, whose second argument is now height.
     val strideLengthCm: Int get() = heightCm

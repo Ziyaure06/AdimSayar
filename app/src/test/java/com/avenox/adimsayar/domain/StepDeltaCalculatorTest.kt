@@ -15,6 +15,69 @@ class StepDeltaCalculatorTest {
     }
 
     @Test
+    fun startupZeroDoesNotBecomeTheBaseline() {
+        val previous = SensorCheckpoint(-1, "")
+        val zero = StepDeltaCalculator.calculate(0, today, previous, 10, 1_000L)
+
+        assertEquals(StepDeltaResult(0, previous, false, false), zero)
+        assertReading(14_000, zero.newCheckpoint, 0, isNewDay = true, currentBootCount = 10)
+    }
+
+    @Test
+    fun transientZeroPreservesThePositiveCheckpoint() {
+        val previous = SensorCheckpoint(14_000, today, 10, 1_000L)
+        val zero = StepDeltaCalculator.calculate(0, today, previous, 10, 2_000L)
+
+        assertEquals(StepDeltaResult(0, previous, false, false), zero)
+        assertReading(14_001, zero.newCheckpoint, 1, currentBootCount = 10, currentElapsedMs = 3_000L)
+    }
+
+    @Test
+    fun zeroAfterConfirmedRebootBecomesTheBaseline() {
+        val zero = StepDeltaCalculator.calculate(0, today, SensorCheckpoint(14_000, today, 10), 11, 1_000L)
+
+        assertEquals(StepDeltaResult(0, SensorCheckpoint(0, today, 11, 1_000L), false, true), zero)
+        assertReading(12, zero.newCheckpoint, 12, currentBootCount = 11, currentElapsedMs = 5_000L)
+    }
+
+    @Test
+    fun impossibleJumpRebaselinesAndNextReadingCountsNormally() {
+        val previous = SensorCheckpoint(100, today, 10, 1_000L)
+        val jump = StepDeltaCalculator.calculate(5_000, today, previous, 10, 3_000L)
+
+        assertEquals(StepDeltaResult(0, SensorCheckpoint(5_000, today, 10, 3_000L), false, false), jump)
+        assertReading(5_001, jump.newCheckpoint, 1, currentBootCount = 10, currentElapsedMs = 3_500L)
+    }
+
+    @Test
+    fun backwardCounterGlitchWithoutRebootRebaselinesWithoutCountingSteps() {
+        val previous = SensorCheckpoint(3_010, today, 10, 1_000L)
+        val glitch = StepDeltaCalculator.calculate(3_000, today, previous, 10, 6_000L)
+
+        assertEquals(StepDeltaResult(0, SensorCheckpoint(3_000, today, 10, 6_000L), false, true), glitch)
+        assertReading(3_001, glitch.newCheckpoint, 1, currentBootCount = 10, currentElapsedMs = 6_500L)
+    }
+
+    @Test
+    fun plausibleWalkingRateCountsTheFullDifference() {
+        val previous = SensorCheckpoint(100, today, 10, 1_000L)
+
+        assertReading(115, previous, 15, currentBootCount = 10, currentElapsedMs = 11_000L)
+    }
+
+    @Test
+    fun oversizePostRebootTotalRebaselines() {
+        val previous = SensorCheckpoint(14_000, today, 10, 60_000L)
+
+        assertReading(
+            15_000, previous, 0, wasRebootOrReset = true, currentBootCount = 11, currentElapsedMs = 1_000L
+        )
+        assertReading(
+            5_001, previous, 0, wasRebootOrReset = true, currentBootCount = 10, currentElapsedMs = 61_000L
+        )
+    }
+
+    @Test
     fun blankCheckpointDateInitializesBaseline() {
         assertReading(500, SensorCheckpoint(800, " "), 0, isNewDay = true)
     }
@@ -104,13 +167,15 @@ class StepDeltaCalculatorTest {
         delta: Int,
         isNewDay: Boolean = false,
         wasRebootOrReset: Boolean = false,
-        currentBootCount: Int = -1
+        currentBootCount: Int = -1,
+        currentElapsedMs: Long = -1L
     ) {
         assertEquals(
             StepDeltaResult(
-                delta, SensorCheckpoint(sensorTotal, today, currentBootCount), isNewDay, wasRebootOrReset
+                delta, SensorCheckpoint(sensorTotal, today, currentBootCount, currentElapsedMs),
+                isNewDay, wasRebootOrReset
             ),
-            StepDeltaCalculator.calculate(sensorTotal, today, previous, currentBootCount)
+            StepDeltaCalculator.calculate(sensorTotal, today, previous, currentBootCount, currentElapsedMs)
         )
     }
 }

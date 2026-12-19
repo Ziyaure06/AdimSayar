@@ -41,7 +41,9 @@ class PreferencesRepository(context: Context) {
             gender = Gender.entries.find { it.name == prefs[GENDER] } ?: defaults.gender,
             themeMode = ThemeMode.entries.find { it.name == prefs[THEME] } ?: defaults.themeMode,
             trackingEnabled = prefs[TRACKING_ENABLED] ?: defaults.trackingEnabled,
-            lastCelebratedDate = prefs[LAST_CELEBRATED_DATE] ?: defaults.lastCelebratedDate
+            lastCelebratedDate = prefs[LAST_CELEBRATED_DATE] ?: defaults.lastCelebratedDate,
+            sensitivity = StepSensitivity.entries.find { it.name == prefs[STEP_SENSITIVITY] }
+                ?: defaults.sensitivity
         )
 
     suspend fun updateDailyGoal(goal: Int, todayDate: String, todaySteps: Int) {
@@ -66,6 +68,10 @@ class PreferencesRepository(context: Context) {
         store.edit { it[THEME] = mode.name }
     }
 
+    suspend fun updateSensitivity(sensitivity: StepSensitivity) {
+        store.edit { it[STEP_SENSITIVITY] = sensitivity.name }
+    }
+
     suspend fun updatePersonalInfo(weightKg: Int, heightCm: Int, age: Int, gender: Gender) {
         store.edit {
             it[WEIGHT] = weightKg.coerceIn(30, 200)
@@ -88,5 +94,6 @@ class PreferencesRepository(context: Context) {
         val THEME = stringPreferencesKey("theme_mode")
         val TRACKING_ENABLED = booleanPreferencesKey("tracking_enabled")
         val LAST_CELEBRATED_DATE = stringPreferencesKey("last_celebrated_date")
+        val STEP_SENSITIVITY = stringPreferencesKey("step_sensitivity")
     }
 }

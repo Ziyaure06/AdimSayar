@@ -1,6 +1,7 @@
 package com.avenox.adimsayar.ui
 
 import com.avenox.adimsayar.data.prefs.Gender
+import com.avenox.adimsayar.data.prefs.StepSensitivity
 import com.avenox.adimsayar.data.prefs.ThemeMode
 import com.avenox.adimsayar.domain.DailyStepSummary
 import com.avenox.adimsayar.domain.HistoryRange
@@ -36,5 +37,6 @@ data class MainUiState(
     val historyDays: List<DailyStepSummary> = emptyList(),
     val historyStats: HistoryStats = HistoryStats(0L, 0, 0, 0, 0),
     val shouldCelebrateGoal: Boolean = false,
-    val isLoaded: Boolean = false
+    val isLoaded: Boolean = false,
+    val sensitivity: StepSensitivity = StepSensitivity.MEDIUM
 )

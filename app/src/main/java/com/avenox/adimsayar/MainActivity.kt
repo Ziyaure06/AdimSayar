@@ -65,7 +65,8 @@ class MainActivity : ComponentActivity() {
                     onToggleTracking = { enabled ->
                         viewModel.setTrackingEnabled(enabled, this@MainActivity)
                     },
-                    onRequestPermissions = { onRequestPermissionsClicked() }
+                    onRequestPermissions = { onRequestPermissionsClicked() },
+                    onUpdateSensitivity = viewModel::updateSensitivity
                 )
             }
         }

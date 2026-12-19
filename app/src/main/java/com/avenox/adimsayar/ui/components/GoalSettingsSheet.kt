@@ -45,7 +45,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.avenox.adimsayar.data.prefs.Gender
+import com.avenox.adimsayar.data.prefs.StepSensitivity
 import com.avenox.adimsayar.data.prefs.ThemeMode
+import com.avenox.adimsayar.sensor.ActiveSensorType
 import kotlin.math.roundToInt
 
 private const val MIN_GOAL = 1000
@@ -71,12 +73,15 @@ fun GoalSettingsSheet(
     gender: Gender,
     themeMode: ThemeMode,
     trackingEnabled: Boolean,
+    activeSensorType: ActiveSensorType,
+    sensitivity: StepSensitivity,
     onDismiss: () -> Unit,
     onSaveGoal: (Int) -> Unit,
     onSavePersonalInfo: (weightKg: Int, heightCm: Int, age: Int, gender: Gender) -> Unit,
     onAdjustManualSteps: (Int) -> Unit,
     onSelectTheme: (ThemeMode) -> Unit,
-    onToggleTracking: (Boolean) -> Unit
+    onToggleTracking: (Boolean) -> Unit,
+    onSelectSensitivity: (StepSensitivity) -> Unit
 ) {
     // Each draft is keyed only on its own source value, so an update to one
     // field never resets another field's in-progress drag.
@@ -327,12 +332,45 @@ fun GoalSettingsSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        "Arka planda adım say",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Arka planda adım say",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            "Aktif sensör: " + when (activeSensorType) {
+                                ActiveSensorType.STEP_COUNTER -> "Donanım sayacı"
+                                ActiveSensorType.STEP_DETECTOR -> "Adım dedektörü"
+                                ActiveSensorType.ACCELEROMETER_FALLBACK -> "İvmeölçer"
+                                ActiveSensorType.NONE -> "Sensör yok"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     Switch(checked = trackingEnabled, onCheckedChange = onToggleTracking)
+                }
+                if (activeSensorType == ActiveSensorType.ACCELEROMETER_FALLBACK) {
+                    Text(
+                        "Hassasiyet",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    val levels = listOf(
+                        StepSensitivity.LOW to "Düşük",
+                        StepSensitivity.MEDIUM to "Orta",
+                        StepSensitivity.HIGH to "Yüksek"
+                    )
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        levels.forEachIndexed { index, (level, label) ->
+                            SegmentedButton(
+                                selected = sensitivity == level,
+                                onClick = { onSelectSensitivity(level) },
+                                shape = SegmentedButtonDefaults.itemShape(index, levels.size)
+                            ) { Text(label) }
+                        }
+                    }
                 }
             }
         }

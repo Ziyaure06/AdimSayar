@@ -110,9 +110,12 @@ private fun StatusPill(uiState: MainUiState, onClick: () -> Unit) {
         uiState.activeSensorType != ActiveSensorType.NONE
     val label = when {
         !uiState.trackingEnabled || !uiState.hasActivityPermission -> "Duraklatıldı"
-        uiState.activeSensorType == ActiveSensorType.ACCELEROMETER_FALLBACK -> "İvmeölçer modu"
-        uiState.activeSensorType == ActiveSensorType.NONE -> "Sensör bulunamadı"
-        else -> "Sensör aktif"
+        else -> when (uiState.activeSensorType) {
+            ActiveSensorType.STEP_COUNTER -> "Donanım sayacı"
+            ActiveSensorType.STEP_DETECTOR -> "Adım dedektörü"
+            ActiveSensorType.ACCELEROMETER_FALLBACK -> "İvmeölçer modu"
+            ActiveSensorType.NONE -> "Sensör bulunamadı"
+        }
     }
     val dotColor = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
     Row(

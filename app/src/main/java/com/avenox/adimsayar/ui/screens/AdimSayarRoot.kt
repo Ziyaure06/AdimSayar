@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.avenox.adimsayar.data.prefs.Gender
+import com.avenox.adimsayar.data.prefs.StepSensitivity
 import com.avenox.adimsayar.data.prefs.ThemeMode
 import com.avenox.adimsayar.domain.HistoryRange
 import com.avenox.adimsayar.ui.MainUiState
@@ -48,7 +49,8 @@ fun AdimSayarRoot(
     onAdjustManualSteps: (Int) -> Unit,
     onCelebrationConsumed: () -> Unit,
     onToggleTracking: (Boolean) -> Unit,
-    onRequestPermissions: () -> Unit
+    onRequestPermissions: () -> Unit,
+    onUpdateSensitivity: (StepSensitivity) -> Unit
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
@@ -123,6 +125,9 @@ fun AdimSayarRoot(
             gender = uiState.gender,
             themeMode = uiState.themeMode,
             trackingEnabled = uiState.trackingEnabled,
+            activeSensorType = uiState.activeSensorType,
+            sensitivity = uiState.sensitivity,
+            onSelectSensitivity = onUpdateSensitivity,
             onDismiss = { showSettings = false },
             onSaveGoal = onUpdateGoal,
             onSavePersonalInfo = onUpdatePersonalInfo,
