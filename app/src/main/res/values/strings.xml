@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AdımSayar</string>
+    <string name="widget_description">Günlük adım sayacını ana ekranda gösterir</string>
+    <string name="widget_steps_label">adım</string>
+</resources>
