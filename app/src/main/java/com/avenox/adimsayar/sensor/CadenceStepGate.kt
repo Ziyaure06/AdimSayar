@@ -11,13 +11,13 @@ class CadenceStepGate(
     private var isWalking = false
     private var pendingCount = 0
 
-    fun onCandidateStep(timestampNs: Long): Int {
+    fun onCandidateStep(timestampNs: Long, periodicityCheck: () -> Boolean = { true }): Int {
         lastAcceptedTimestampNs?.let { lastTimestamp ->
             val intervalNs = timestampNs - lastTimestamp
             if (intervalNs < minIntervalNs) return 0
             if (intervalNs > resetGapNs || intervalNs > maxIntervalNs) {
                 reset()
-            } else if (pendingCount > 0) {
+            } else if (pendingCount in 1..pendingIntervals.size) {
                 pendingIntervals[pendingCount - 1] = intervalNs
             }
         }
@@ -28,9 +28,9 @@ class CadenceStepGate(
         pendingCount++
         if (pendingCount < requiredConsecutiveSteps) return 0
 
-        if (pendingIntervals.isNotEmpty() &&
-            pendingIntervals.max() > (pendingIntervals.min() * 1.75).toLong()
-        ) {
+        val rhythmIsConsistent = pendingIntervals.isEmpty() ||
+            pendingIntervals.max() <= (pendingIntervals.min() * 1.75).toLong()
+        if (!rhythmIsConsistent || !periodicityCheck()) {
             pendingCount = 1
             return 0
         }

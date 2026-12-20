@@ -2,12 +2,14 @@ package com.avenox.adimsayar.ui
 
 import com.avenox.adimsayar.data.prefs.Gender
 import com.avenox.adimsayar.data.prefs.StepSensitivity
+import com.avenox.adimsayar.data.prefs.StepSourceMode
 import com.avenox.adimsayar.data.prefs.ThemeMode
 import com.avenox.adimsayar.domain.DailyStepSummary
 import com.avenox.adimsayar.domain.HistoryRange
 import com.avenox.adimsayar.domain.HistoryStats
 import com.avenox.adimsayar.domain.HourlyStepSummary
 import com.avenox.adimsayar.sensor.ActiveSensorType
+import com.avenox.adimsayar.sensor.SensorCapabilities
 
 data class MainUiState(
     val todayDate: String = "",
@@ -38,5 +40,8 @@ data class MainUiState(
     val historyStats: HistoryStats = HistoryStats(0L, 0, 0, 0, 0),
     val shouldCelebrateGoal: Boolean = false,
     val isLoaded: Boolean = false,
-    val sensitivity: StepSensitivity = StepSensitivity.MEDIUM
+    val sensitivity: StepSensitivity = StepSensitivity.MEDIUM,
+    val stepSourceMode: StepSourceMode = StepSourceMode.AUTO,
+    val keepCpuAwakeInAccelMode: Boolean = false,
+    val sensorCapabilities: SensorCapabilities = SensorCapabilities()
 )

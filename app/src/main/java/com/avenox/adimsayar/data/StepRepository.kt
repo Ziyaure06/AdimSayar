@@ -8,6 +8,7 @@ import com.avenox.adimsayar.data.db.HourlyStepsEntity
 import com.avenox.adimsayar.data.db.SensorCheckpointEntity
 import com.avenox.adimsayar.data.prefs.Gender
 import com.avenox.adimsayar.data.prefs.PreferencesRepository
+import com.avenox.adimsayar.data.prefs.StepSourceMode
 import com.avenox.adimsayar.data.prefs.ThemeMode
 import com.avenox.adimsayar.data.prefs.UserPreferences
 import com.avenox.adimsayar.domain.DailyStepSummary
@@ -55,11 +56,13 @@ class StepRepository(
         steps to preferencesRepository.getSnapshotStrict().dailyGoal
     }
 
-    suspend fun recordSensorTotal(sensorTotal: Long): Int = writes.withLock {
+    suspend fun recordSensorTotal(sensorTotal: Long, sourceMode: StepSourceMode? = null): Int = writes.withLock {
         val date = dateProvider().toString()
         val hour = hourProvider()
         val prefs = preferencesRepository.getSnapshotStrict()
-        if (!prefs.trackingEnabled || sensorTotal < 0L) {
+        if (!prefs.trackingEnabled || sensorTotal < 0L || prefs.stepSourceMode == StepSourceMode.ACCELEROMETER ||
+            (sourceMode != null && sourceMode != prefs.stepSourceMode)
+        ) {
             return@withLock dailyStepsDao.getByDate(date)?.steps ?: 0
         }
         val bootCount = bootCountProvider()
@@ -88,11 +91,13 @@ class StepRepository(
         }
     }
 
-    suspend fun recordDetectedSteps(count: Int): Int = writes.withLock {
+    suspend fun recordDetectedSteps(count: Int, sourceMode: StepSourceMode? = null): Int = writes.withLock {
         val date = dateProvider().toString()
         val hour = hourProvider()
         val prefs = preferencesRepository.getSnapshotStrict()
-        if (!prefs.trackingEnabled) return@withLock dailyStepsDao.getByDate(date)?.steps ?: 0
+        if (!prefs.trackingEnabled || (sourceMode != null && sourceMode != prefs.stepSourceMode)) {
+            return@withLock dailyStepsDao.getByDate(date)?.steps ?: 0
+        }
         database.withTransaction {
             addSteps(ensureRow(date, prefs.dailyGoal), hour, count)
         }
@@ -141,6 +146,20 @@ class StepRepository(
 
     suspend fun updateThemeMode(mode: ThemeMode) = writes.withLock {
         preferencesRepository.updateThemeMode(mode)
+    }
+
+    suspend fun updateStepSourceMode(mode: StepSourceMode) = writes.withLock {
+        val previousMode = preferencesRepository.getSnapshotStrict().stepSourceMode
+        if (mode == previousMode) return@withLock
+        withContext(NonCancellable) {
+            // Invalidate the checkpoint before publishing the mode change to sensor readers.
+            if (mode == StepSourceMode.ACCELEROMETER) sensorCheckpointDao.clear()
+            preferencesRepository.updateStepSourceMode(mode)
+        }
+    }
+
+    suspend fun updateKeepCpuAwakeInAccelMode(enabled: Boolean) {
+        preferencesRepository.updateKeepCpuAwakeInAccelMode(enabled)
     }
 
     suspend fun updateWeightKg(weightKg: Int) = writes.withLock {

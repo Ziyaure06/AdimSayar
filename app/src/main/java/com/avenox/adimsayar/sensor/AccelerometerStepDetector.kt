@@ -9,11 +9,15 @@ class AccelerometerStepDetector(sensitivity: StepSensitivity = StepSensitivity.M
     private var thresholds = thresholdsFor(sensitivity)
     private var appliedThresholds = thresholds
     private val cadence = CadenceStepGate()
+    private val periodicityFilter = WalkingPeriodicityFilter()
+    private val periodicityCheck = periodicityFilter::isPeriodicWalking
     private var lastSampleNs = -1L
     private var gx = 0f
     private var gy = 0f
     private var gz = 0f
     private var smooth = 0f
+    private var smoothedGyroRadPerSec = 0f
+    private var lastGyroTimestampNs = 0L
 
     private var phase = Phase.WAITING_FOR_PEAK
     private var peakValue = 0f
@@ -31,6 +35,21 @@ class AccelerometerStepDetector(sensitivity: StepSensitivity = StepSensitivity.M
         smooth = 0f
         resetCycle()
         cadence.reset()
+        periodicityFilter.reset()
+        smoothedGyroRadPerSec = 0f
+        lastGyroTimestampNs = 0L
+    }
+
+    fun processGyroSample(wx: Float, wy: Float, wz: Float, timestampNs: Long) {
+        val magnitude = sqrt(wx * wx + wy * wy + wz * wz)
+        val elapsedNs = timestampNs - lastGyroTimestampNs
+        if (lastGyroTimestampNs == 0L || elapsedNs > GYRO_FRESHNESS_NS) {
+            smoothedGyroRadPerSec = magnitude
+        } else if (elapsedNs > 0L) {
+            val dt = elapsedNs / 1e9f
+            smoothedGyroRadPerSec += (dt / (dt + 0.1f)) * (magnitude - smoothedGyroRadPerSec)
+        }
+        lastGyroTimestampNs = timestampNs
     }
 
     fun processSample(ax: Float, ay: Float, az: Float, timestampNs: Long): Int {
@@ -70,6 +89,14 @@ class AccelerometerStepDetector(sensitivity: StepSensitivity = StepSensitivity.M
         }
         val smoothAlpha = dt / (dt + 0.06f)
         smooth += smoothAlpha * (verticalAcc - smooth)
+        periodicityFilter.push(smooth, timestampNs)
+
+        if (lastGyroTimestampNs != 0L && timestampNs - lastGyroTimestampNs <= GYRO_FRESHNESS_NS &&
+            smoothedGyroRadPerSec > 5.5f
+        ) {
+            resetCycle()
+            return 0
+        }
 
         when (phase) {
             Phase.WAITING_FOR_PEAK -> {
@@ -91,7 +118,7 @@ class AccelerometerStepDetector(sensitivity: StepSensitivity = StepSensitivity.M
                     peakValue - valleyValue >= sampleThresholds.minSwing &&
                     smooth > valleyValue + 0.20f
                 ) {
-                    val steps = cadence.onCandidateStep(peakTimestampNs)
+                    val steps = cadence.onCandidateStep(peakTimestampNs, periodicityCheck)
                     resetCycle()
                     return steps
                 }
@@ -118,6 +145,8 @@ class AccelerometerStepDetector(sensitivity: StepSensitivity = StepSensitivity.M
     private data class Thresholds(val minPeak: Float, val minValley: Float, val minSwing: Float)
 
     private companion object {
+        const val GYRO_FRESHNESS_NS = 500_000_000L
+
         fun thresholdsFor(sensitivity: StepSensitivity): Thresholds = when (sensitivity) {
             StepSensitivity.LOW -> Thresholds(1.45f, -0.85f, 2.6f)
             StepSensitivity.MEDIUM -> Thresholds(1.10f, -0.65f, 2.0f)

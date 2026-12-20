@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import com.avenox.adimsayar.AdimSayarApp
 import com.avenox.adimsayar.data.prefs.Gender
 import com.avenox.adimsayar.data.prefs.StepSensitivity
+import com.avenox.adimsayar.data.prefs.StepSourceMode
 import com.avenox.adimsayar.data.prefs.ThemeMode
 import com.avenox.adimsayar.domain.HistoryRange
 import com.avenox.adimsayar.domain.StepMetricsCalculator
@@ -43,7 +44,8 @@ class MainViewModel(private val app: AdimSayarApp) : ViewModel() {
         StepTrackingService.hasActivityRecognitionPermission(app)
     )
     private val trackingActions = Mutex()
-    private val activeSensorType = app.container.stepSensorManager.activeSensorType
+    private val sensorManager = app.container.stepSensorManager
+    private val sensorCapabilities = sensorManager.capabilities()
 
     val uiState: StateFlow<MainUiState> = todayDate.flatMapLatest { date ->
         combine(
@@ -75,19 +77,31 @@ class MainViewModel(private val app: AdimSayarApp) : ViewModel() {
                 trackingEnabled = prefs.trackingEnabled,
                 hasActivityPermission = permission,
                 sensitivity = prefs.sensitivity,
+                stepSourceMode = prefs.stepSourceMode,
+                keepCpuAwakeInAccelMode = prefs.keepCpuAwakeInAccelMode,
+                sensorCapabilities = sensorCapabilities,
                 shouldCelebrateGoal = goal > 0 && steps >= goal && prefs.lastCelebratedDate != date,
                 isLoaded = true
             )
         }
-    }.combine(activeSensorType) { state, sensorType ->
-        state.copy(activeSensorType = sensorType)
+    }.let { stateFlow ->
+        combine(stateFlow, sensorManager.activeSensorType, StepTrackingService.running) { state, sensorType, running ->
+            state.copy(
+                activeSensorType = if (running) sensorType else sensorManager.availableSensorType(state.stepSourceMode)
+            )
+        }
     }.distinctUntilChanged().stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
         MainUiState(
             todayDate = todayDate.value,
             hasActivityPermission = hasActivityPermission.value,
-            activeSensorType = activeSensorType.value
+            activeSensorType = if (StepTrackingService.isRunning) {
+                sensorManager.activeSensorType.value
+            } else {
+                sensorManager.availableSensorType()
+            },
+            sensorCapabilities = sensorCapabilities
         )
     )
 
@@ -159,6 +173,14 @@ class MainViewModel(private val app: AdimSayarApp) : ViewModel() {
 
     fun updateSensitivity(sensitivity: StepSensitivity) {
         viewModelScope.launch { preferences.updateSensitivity(sensitivity) }
+    }
+
+    fun updateStepSourceMode(mode: StepSourceMode) {
+        viewModelScope.launch { repository.updateStepSourceMode(mode) }
+    }
+
+    fun updateKeepCpuAwakeInAccelMode(enabled: Boolean) {
+        viewModelScope.launch { repository.updateKeepCpuAwakeInAccelMode(enabled) }
     }
 
     fun updateWeightKg(weightKg: Int) {

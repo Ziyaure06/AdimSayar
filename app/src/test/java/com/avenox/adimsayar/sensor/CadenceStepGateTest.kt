@@ -5,6 +5,19 @@ import org.junit.Test
 
 class CadenceStepGateTest {
     @Test
+    fun periodicityIsCheckedOnlyForAnInitialBurstAndRejectionKeepsTheLatestStep() {
+        val gate = CadenceStepGate()
+        var checks = 0
+        fun stepAt(ms: Long) = gate.onCandidateStep(ms * 1_000_000L) { ++checks > 1 }
+
+        assertEquals(listOf(0, 0, 0, 0, 0), (0L..2_000L step 500L).map(::stepAt))
+        assertEquals(1, checks)
+        assertEquals(listOf(0, 0, 0, 5), (2_500L..4_000L step 500L).map(::stepAt))
+        assertEquals(1, stepAt(4_500L))
+        assertEquals(2, checks)
+    }
+
+    @Test
     fun releasesFiveRhythmicStepsTogetherAndOneAtATimeUntilPause() {
         val gate = CadenceStepGate()
         fun stepAt(ms: Long) = gate.onCandidateStep(ms * 1_000_000L)

@@ -46,8 +46,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.avenox.adimsayar.data.prefs.Gender
 import com.avenox.adimsayar.data.prefs.StepSensitivity
+import com.avenox.adimsayar.data.prefs.StepSourceMode
 import com.avenox.adimsayar.data.prefs.ThemeMode
 import com.avenox.adimsayar.sensor.ActiveSensorType
+import com.avenox.adimsayar.sensor.SensorCapabilities
 import kotlin.math.roundToInt
 
 private const val MIN_GOAL = 1000
@@ -75,6 +77,11 @@ fun GoalSettingsSheet(
     trackingEnabled: Boolean,
     activeSensorType: ActiveSensorType,
     sensitivity: StepSensitivity,
+    stepSourceMode: StepSourceMode,
+    keepCpuAwakeInAccelMode: Boolean,
+    sensorCapabilities: SensorCapabilities,
+    onSelectStepSource: (StepSourceMode) -> Unit,
+    onToggleKeepCpuAwake: (Boolean) -> Unit,
     onDismiss: () -> Unit,
     onSaveGoal: (Int) -> Unit,
     onSavePersonalInfo: (weightKg: Int, heightCm: Int, age: Int, gender: Gender) -> Unit,
@@ -351,7 +358,36 @@ fun GoalSettingsSheet(
                     }
                     Switch(checked = trackingEnabled, onCheckedChange = onToggleTracking)
                 }
-                if (activeSensorType == ActiveSensorType.ACCELEROMETER_FALLBACK) {
+                Text(
+                    "Sensör Kaynağı",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                val sources = listOf(
+                    StepSourceMode.AUTO to "Otomatik",
+                    StepSourceMode.HARDWARE_ONLY to "Donanım",
+                    StepSourceMode.ACCELEROMETER to "İvmeölçer"
+                )
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    sources.forEachIndexed { index, (mode, label) ->
+                        SegmentedButton(
+                            selected = stepSourceMode == mode,
+                            onClick = { onSelectStepSource(mode) },
+                            shape = SegmentedButtonDefaults.itemShape(index, sources.size)
+                        ) { Text(label) }
+                    }
+                }
+                fun mark(present: Boolean) = if (present) "✓" else "—"
+                Text(
+                    "Cihaz sensörleri: Sayaç ${mark(sensorCapabilities.hasStepCounter)} · " +
+                        "Dedektör ${mark(sensorCapabilities.hasStepDetector)} · " +
+                        "Jiroskop ${mark(sensorCapabilities.hasGyroscope)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (activeSensorType == ActiveSensorType.ACCELEROMETER_FALLBACK ||
+                    stepSourceMode == StepSourceMode.ACCELEROMETER
+                ) {
                     Text(
                         "Hassasiyet",
                         style = MaterialTheme.typography.bodyMedium,
@@ -370,6 +406,28 @@ fun GoalSettingsSheet(
                                 shape = SegmentedButtonDefaults.itemShape(index, levels.size)
                             ) { Text(label) }
                         }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Ekran kapalıyken say",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                "İvmeölçer modunda işlemciyi açık tutar (daha fazla pil tüketir)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = keepCpuAwakeInAccelMode,
+                            onCheckedChange = onToggleKeepCpuAwake
+                        )
                     }
                 }
             }

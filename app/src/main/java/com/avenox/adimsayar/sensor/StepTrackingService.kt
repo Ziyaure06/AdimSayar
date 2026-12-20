@@ -1,6 +1,7 @@
 package com.avenox.adimsayar.sensor
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -23,14 +24,17 @@ import androidx.lifecycle.lifecycleScope
 import com.avenox.adimsayar.AdimSayarApp
 import com.avenox.adimsayar.MainActivity
 import com.avenox.adimsayar.R
+import com.avenox.adimsayar.data.prefs.StepSourceMode
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
@@ -53,6 +57,8 @@ class StepTrackingService : LifecycleService() {
     }
     private val todayDate = MutableStateFlow(LocalDate.now().toString())
     private val sensorReadings = Channel<SensorReading>(Channel.UNLIMITED)
+    private var sensorSession: SensorSession? = null
+    private var wakeLock: PowerManager.WakeLock? = null
     private var trackingJob: Job? = null
     private var receiverRegistered = false
     private var lastNotifiedSteps = 0
@@ -109,29 +115,16 @@ class StepTrackingService : LifecycleService() {
                 return@launch
             }
             todayDate.value = repository.ensureTodayRow().date
-            container.stepSensorManager.updateSensitivity(preferences.sensitivity)
-            val activeSensor = container.stepSensorManager.start(
-                onStepCounterTotal = { sensorReadings.trySend(SensorReading.Total(it)) },
-                onStepsDetected = { sensorReadings.trySend(SensorReading.Detected(it)) }
-            )
-            if (activeSensor == ActiveSensorType.NONE) {
-                stopSelf()
-                return@launch
-            }
             registerDateReceiver()
-            isRunning = true
+            _running.value = true
             launch { observeNotification() }
-            launch {
-                container.preferencesRepository.preferencesFlow
-                    .map { it.sensitivity }
-                    .distinctUntilChanged()
-                    .collect { container.stepSensorManager.updateSensitivity(it) }
-            }
+            launch { observeSensors() }
             for (reading in sensorReadings) {
+                if (reading.session !== sensorSession) continue
                 try {
                     when (reading) {
-                        is SensorReading.Total -> repository.recordSensorTotal(reading.value)
-                        is SensorReading.Detected -> repository.recordDetectedSteps(reading.count)
+                        is SensorReading.Total -> repository.recordSensorTotal(reading.value, reading.session.mode)
+                        is SensorReading.Detected -> repository.recordDetectedSteps(reading.count, reading.session.mode)
                     }
                     todayDate.value = LocalDate.now().toString()
                 } catch (error: Exception) {
@@ -144,12 +137,52 @@ class StepTrackingService : LifecycleService() {
     }
 
     override fun onDestroy() {
-        isRunning = false
+        _running.value = false
         trackingJob?.cancel()
+        updateWakeLock(false)
         container.stepSensorManager.stop()
         sensorReadings.cancel()
         if (receiverRegistered) unregisterReceiver(dateReceiver)
         super.onDestroy()
+    }
+
+    private suspend fun observeSensors() {
+        val manager = container.stepSensorManager
+        repository.preferencesFlow.combine(manager.activeSensorType) { prefs, _ -> prefs }
+            .collect { prefs ->
+                if (!prefs.trackingEnabled) {
+                    updateWakeLock(false)
+                    stopSelf()
+                    return@collect
+                }
+                manager.updateSensitivity(prefs.sensitivity)
+                if (sensorSession?.mode != prefs.stepSourceMode) {
+                    updateWakeLock(false)
+                    val session = SensorSession(prefs.stepSourceMode)
+                    sensorSession = session
+                    manager.start(
+                        session.mode,
+                        onStepCounterTotal = { sensorReadings.trySend(SensorReading.Total(session, it)) },
+                        onStepsDetected = { sensorReadings.trySend(SensorReading.Detected(session, it)) }
+                    )
+                }
+                updateWakeLock(
+                    prefs.keepCpuAwakeInAccelMode &&
+                        manager.activeSensorType.value == ActiveSensorType.ACCELEROMETER_FALLBACK
+                )
+            }
+    }
+
+    @SuppressLint("WakelockTimeout")
+    private fun updateWakeLock(keepAwake: Boolean) {
+        if (keepAwake) {
+            val lock = wakeLock ?: powerManager.newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK, "AdimSayar:AccelStepLock"
+            ).also { wakeLock = it }
+            if (!lock.isHeld) lock.acquire()
+        } else {
+            wakeLock?.let { if (it.isHeld) it.release() }
+        }
     }
 
     private fun registerDateReceiver() {
@@ -226,9 +259,13 @@ class StepTrackingService : LifecycleService() {
             .build()
     }
 
+    private class SensorSession(val mode: StepSourceMode)
+
     private sealed interface SensorReading {
-        data class Total(val value: Long) : SensorReading
-        data class Detected(val count: Int) : SensorReading
+        val session: SensorSession
+
+        data class Total(override val session: SensorSession, val value: Long) : SensorReading
+        data class Detected(override val session: SensorSession, val count: Int) : SensorReading
     }
 
     companion object {
@@ -240,9 +277,9 @@ class StepTrackingService : LifecycleService() {
         private const val SCREEN_OFF_STEP_DELTA = 25L
         const val ACTION_SYNC_NOTIFICATION = "com.avenox.adimsayar.ACTION_SYNC_NOTIFICATION"
 
-        @Volatile
-        var isRunning = false
-            private set
+        private val _running = MutableStateFlow(false)
+        internal val running = _running.asStateFlow()
+        val isRunning: Boolean get() = running.value
 
         fun syncNotification(context: Context) {
             if (isRunning) {

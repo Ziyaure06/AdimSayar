@@ -43,7 +43,10 @@ class PreferencesRepository(context: Context) {
             trackingEnabled = prefs[TRACKING_ENABLED] ?: defaults.trackingEnabled,
             lastCelebratedDate = prefs[LAST_CELEBRATED_DATE] ?: defaults.lastCelebratedDate,
             sensitivity = StepSensitivity.entries.find { it.name == prefs[STEP_SENSITIVITY] }
-                ?: defaults.sensitivity
+                ?: defaults.sensitivity,
+            stepSourceMode = StepSourceMode.entries.find { it.name == prefs[STEP_SOURCE_MODE] }
+                ?: defaults.stepSourceMode,
+            keepCpuAwakeInAccelMode = prefs[KEEP_CPU_AWAKE_ACCEL] ?: defaults.keepCpuAwakeInAccelMode
         )
 
     suspend fun updateDailyGoal(goal: Int, todayDate: String, todaySteps: Int) {
@@ -72,6 +75,14 @@ class PreferencesRepository(context: Context) {
         store.edit { it[STEP_SENSITIVITY] = sensitivity.name }
     }
 
+    suspend fun updateStepSourceMode(mode: StepSourceMode) {
+        store.edit { it[STEP_SOURCE_MODE] = mode.name }
+    }
+
+    suspend fun updateKeepCpuAwakeInAccelMode(enabled: Boolean) {
+        store.edit { it[KEEP_CPU_AWAKE_ACCEL] = enabled }
+    }
+
     suspend fun updatePersonalInfo(weightKg: Int, heightCm: Int, age: Int, gender: Gender) {
         store.edit {
             it[WEIGHT] = weightKg.coerceIn(30, 200)
@@ -95,5 +106,7 @@ class PreferencesRepository(context: Context) {
         val TRACKING_ENABLED = booleanPreferencesKey("tracking_enabled")
         val LAST_CELEBRATED_DATE = stringPreferencesKey("last_celebrated_date")
         val STEP_SENSITIVITY = stringPreferencesKey("step_sensitivity")
+        val STEP_SOURCE_MODE = stringPreferencesKey("step_source_mode")
+        val KEEP_CPU_AWAKE_ACCEL = booleanPreferencesKey("keep_cpu_awake_accel")
     }
 }

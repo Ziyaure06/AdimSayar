@@ -11,12 +11,30 @@ import org.junit.Test
 
 class AccelerometerStepDetectorTest {
     @Test
-    fun steadyVerticalWalkingCountsOneStepPerCycle() {
+    fun steadyVerticalWalkingWithoutGyroscopeCountsOneStepPerCycle() {
         val simulation = Simulation()
         simulation.sine(frequencyHz = 1.8, amplitude = 2.5f, cycles = 20)
         simulation.rest()
 
         assertTrue("Expected 18..22 steps, counted ${simulation.steps}", simulation.steps in 18..22)
+    }
+
+    @Test
+    fun realisticWalkingGyroscopeMotionStillCountsSteps() {
+        val simulation = Simulation()
+        simulation.sine(frequencyHz = 1.8, amplitude = 2.5f, cycles = 20, gyroRadPerSec = 1.8f)
+        simulation.rest()
+
+        assertTrue("Expected 18..22 steps, counted ${simulation.steps}", simulation.steps in 18..22)
+    }
+
+    @Test
+    fun vigorousGyroscopeRotationRejectsRhythmicHandShake() {
+        val simulation = Simulation()
+        simulation.sine(frequencyHz = 1.8, amplitude = 5f, cycles = 20, gyroRadPerSec = 7.5f)
+        simulation.rest()
+
+        assertEquals(0, simulation.steps)
     }
 
     @Test
@@ -92,7 +110,10 @@ class AccelerometerStepDetectorTest {
             rest()
         }
 
-        fun sample(verticalAcceleration: Float) {
+        fun sample(verticalAcceleration: Float, gyroRadPerSec: Float? = null) {
+            if (gyroRadPerSec != null) {
+                detector.processGyroSample(0f, gyroRadPerSec, 0f, timestampNs)
+            }
             val totalAcceleration = 9.81f + verticalAcceleration
             steps += detector.processSample(
                 totalAcceleration * horizontal,
@@ -103,10 +124,10 @@ class AccelerometerStepDetectorTest {
             timestampNs += 20_000_000L
         }
 
-        fun sine(frequencyHz: Double, amplitude: Float, cycles: Int) {
+        fun sine(frequencyHz: Double, amplitude: Float, cycles: Int, gyroRadPerSec: Float? = null) {
             val samples = ceil(cycles * 50 / frequencyHz).toInt()
             repeat(samples) { index ->
-                sample(amplitude * sin(2 * PI * frequencyHz * index / 50).toFloat())
+                sample(amplitude * sin(2 * PI * frequencyHz * index / 50).toFloat(), gyroRadPerSec)
             }
         }
 

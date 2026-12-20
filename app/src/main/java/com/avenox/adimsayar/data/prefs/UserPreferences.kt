@@ -9,7 +9,9 @@ data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val trackingEnabled: Boolean = true,
     val lastCelebratedDate: String = "",
-    val sensitivity: StepSensitivity = StepSensitivity.MEDIUM
+    val sensitivity: StepSensitivity = StepSensitivity.MEDIUM,
+    val stepSourceMode: StepSourceMode = StepSourceMode.AUTO,
+    val keepCpuAwakeInAccelMode: Boolean = false
 ) {
     // The legacy widget passes this value to distanceKm, whose second argument is now height.
     val strideLengthCm: Int get() = heightCm

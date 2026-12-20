@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.avenox.adimsayar.data.prefs.Gender
 import com.avenox.adimsayar.data.prefs.StepSensitivity
+import com.avenox.adimsayar.data.prefs.StepSourceMode
 import com.avenox.adimsayar.data.prefs.ThemeMode
 import com.avenox.adimsayar.domain.HistoryRange
 import com.avenox.adimsayar.ui.MainUiState
@@ -50,7 +51,9 @@ fun AdimSayarRoot(
     onCelebrationConsumed: () -> Unit,
     onToggleTracking: (Boolean) -> Unit,
     onRequestPermissions: () -> Unit,
-    onUpdateSensitivity: (StepSensitivity) -> Unit
+    onUpdateSensitivity: (StepSensitivity) -> Unit,
+    onUpdateStepSource: (StepSourceMode) -> Unit,
+    onToggleKeepCpuAwake: (Boolean) -> Unit
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
@@ -128,6 +131,11 @@ fun AdimSayarRoot(
             activeSensorType = uiState.activeSensorType,
             sensitivity = uiState.sensitivity,
             onSelectSensitivity = onUpdateSensitivity,
+            stepSourceMode = uiState.stepSourceMode,
+            keepCpuAwakeInAccelMode = uiState.keepCpuAwakeInAccelMode,
+            sensorCapabilities = uiState.sensorCapabilities,
+            onSelectStepSource = onUpdateStepSource,
+            onToggleKeepCpuAwake = onToggleKeepCpuAwake,
             onDismiss = { showSettings = false },
             onSaveGoal = onUpdateGoal,
             onSavePersonalInfo = onUpdatePersonalInfo,

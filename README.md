@@ -6,7 +6,7 @@ Sade, reklamsız, hesapsız ve tamamen yerel çalışan bir Android adım sayar.
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-API%2026%2B-3DDC84?logo=android&logoColor=white)
 ![License](https://img.shields.io/badge/Lisans-MIT-blue)
-![Release](https://img.shields.io/badge/Release-v1.3.0-1F7A5C)
+![Release](https://img.shields.io/badge/Release-v1.4.0-1F7A5C)
 ![APK Size](https://img.shields.io/badge/APK-1.31%20MB-2B6CB0)
 
 <details>
@@ -20,7 +20,8 @@ AdımSayar is a minimal, ad-free, account-free, fully offline step counter for A
 - History views: daily (24-hour slots), weekly (Mon-Sun), 30 days.
 - Stride length and calories are estimated from height, weight, age and gender (Mifflin-St Jeor BMR, 3.5 MET walking at 4.8 km/h).
 - Built for low-end phones: the signed release APK is 1.33 MiB, with batched sensor delivery and throttled notifications.
-- MIT licensed. Download `AdimSayar-v1.3.0.apk` from the Releases page.
+- MIT licensed. Download `AdimSayar-v1.4.0.apk` from the Releases page.
+- v1.4.0 adds a step source selector (Auto, Hardware, Accelerometer), a 256-sample (1 KB) autocorrelation (ACF) periodicity filter with a gyroscope shake filter for the accelerometer mode, device sensor diagnostics in Settings, and an opt-in screen-off counting switch that holds a `WAKE_LOCK` only in accelerometer mode.
 - v1.3.0 step engine: zero-latency `TYPE_STEP_COUNTER` registration, a 4-step cadence gate for `TYPE_STEP_DETECTOR`, and a 50 Hz accelerometer fallback with Low/Medium/High sensitivity. Zero-blip and physical-rate guards drop impossible jumps.
 
 </details>
@@ -82,6 +83,10 @@ Uygulama yavaş ve eski telefonlarda rahat çalışsın diye tasarlandı.
 
 **Sensör ve pil:**
 
+- **v1.4.0 eklemeleri:**
+  - **Sensör Kaynağı seçici:** Ayarlarda Otomatik, Donanım ve İvmeölçer arasında seçim yapılır.
+  - **Periyodiklik ve sarsıntı filtresi:** İvmeölçer modunda 256 örneklik (1 KB) otokorelasyon (ACF) düzenli yürüyüş ritmini doğrular, jiroskop ise sallama gibi hareketleri eler.
+  - **Sensör tanısı:** Ayarlar, cihazda Sayaç, Dedektör ve Jiroskop sensörlerinin olup olmadığını tek satırda gösterir.
 - Adım motoru (v1.3.0), yedek zinciri: `TYPE_STEP_COUNTER` -> `TYPE_STEP_DETECTOR` -> `TYPE_ACCELEROMETER`. Sensör yoksa bir sonrakine geçilir. Ayarlar ekranı ve ana ekran etiketi hangi sensörün gerçekten aktif olduğunu gösterir.
   - **`TYPE_STEP_COUNTER`:** gecikmesiz kayıt (batching yok). `j4velin/Pedometer` ve `SecUSo` projelerindeki yaklaşımla aynıdır. Donanım sayacı doğrudan kullanılır.
   - **`TYPE_STEP_DETECTOR`:** 4 adımlık tempo kapısı. Tek tük sahte olaylar sayılmaz, düzenli bir yürüyüş başlayınca adımlar işlenir.
@@ -130,7 +135,7 @@ app/src/main/java/com/avenox/adimsayar/
 
 ## Kurulum (APK İndir)
 
-1. [Releases](https://github.com/Ziyaure06/AdimSayar/releases) sayfasından `AdimSayar-v1.3.0.apk` dosyasını indirin.
+1. [Releases](https://github.com/Ziyaure06/AdimSayar/releases) sayfasından `AdimSayar-v1.4.0.apk` dosyasını indirin.
 2. Telefonda dosyayı açın. İstenirse "bilinmeyen kaynaklardan yüklemeye izin ver" seçeneğini bu kez için açın.
 3. İlk açılışta **Fiziksel Aktivite** ve **Bildirim** izinlerini verin.
 4. Bazı üreticiler (Xiaomi, Huawei, Oppo vb.) arka plan uygulamalarını agresif kapatır. Adımların kesintisiz sayılması için uygulamanın pil kısıtlamasını kaldırın ("Kısıtlama yok" veya "Arka planda çalışmasına izin ver").
@@ -148,7 +153,7 @@ sdk.dir=/path/to/your/Android/Sdk
 ```
 
 ```bash
-./gradlew :app:testDebugUnitTest   # 47 birim testi
+./gradlew :app:testDebugUnitTest   # 53 birim testi
 ./gradlew :app:assembleDebug       # debug APK
 ```
 
@@ -178,6 +183,7 @@ keyPassword=YOUR_KEY_PASSWORD
 | `FOREGROUND_SERVICE_HEALTH` | Android 14+ için sağlık türünde ön plan servisi |
 | `POST_NOTIFICATIONS` | Sabit adım bildirimini göstermek için (Android 13+) |
 | `RECEIVE_BOOT_COMPLETED` | Telefon yeniden başlayınca takibi sürdürmek için |
+| `WAKE_LOCK` | Yalnız kullanıcı, ivmeölçer modunda "Ekran kapalıyken say" seçeneğini açarsa alınır. Donanım adım sayacıyla hiç kullanılmaz |
 
 `allowBackup="false"` ile bulut yedeği kapalıdır (bazı Android 12+ cihazlarda cihazdan cihaza yerel aktarım sistem tarafından ayrıca yönetilebilir).
 

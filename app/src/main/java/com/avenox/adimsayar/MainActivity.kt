@@ -66,7 +66,9 @@ class MainActivity : ComponentActivity() {
                         viewModel.setTrackingEnabled(enabled, this@MainActivity)
                     },
                     onRequestPermissions = { onRequestPermissionsClicked() },
-                    onUpdateSensitivity = viewModel::updateSensitivity
+                    onUpdateSensitivity = viewModel::updateSensitivity,
+                    onUpdateStepSource = viewModel::updateStepSourceMode,
+                    onToggleKeepCpuAwake = viewModel::updateKeepCpuAwakeInAccelMode
                 )
             }
         }
